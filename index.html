@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>Pin Analyzer | محلل الدبابيس</title>
+<meta name="claude:search" content="A tool that imports a Pinterest analytics export (Excel or CSV), ranks every Pin by saves and outbound clicks, flags the strongest Pins, and suggests the next action for each. Works in the browser, bilingual Arabic and English. Companion to the book Pinterest for Children’s Book Authors.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Cairo:wght@400;600;700&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f3f5f9;--card:#fff;--ink:#1e2a44;--mute:#5b6783;--line:#d8deea;--navy:#1e2a44;--yel:#f2b242;--cor:#e85d49;--teal:#2a9d8f;--good:#e1f3ef;--warn:#fdebe7;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121a2c;--card:#1b2640;--ink:#eef1f8;--mute:#aab4cc;--line:#2f3d5e;--good:#173a3a;--warn:#41262a}}
+:root[data-theme="dark"]{--bg:#121a2c;--card:#1b2640;--ink:#eef1f8;--mute:#aab4cc;--line:#2f3d5e;--good:#173a3a;--warn:#41262a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Cairo,Poppins,system-ui,sans-serif}
+main{max-width:1040px;margin:0 auto;padding:20px 16px 60px}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+h1{font:700 30px/1.2 Poppins,Cairo,sans-serif;margin:8px 0 4px}
+p.sub{margin:0;color:var(--mute);max-width:60ch}
+button,select,input{font:inherit;color:inherit}
+.btn{background:var(--navy);color:#fff;border:0;border-radius:10px;padding:9px 16px;cursor:pointer;font-weight:600}
+.btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.drop{margin:20px 0;border:2px dashed var(--line);border-radius:16px;padding:28px 16px;text-align:center;background:var(--card);cursor:pointer}
+.drop.on{border-color:var(--teal);background:var(--good)}
+.drop b{display:block;font-size:18px}
+.row{display:flex;gap:14px;flex-wrap:wrap;align-items:end;margin:14px 0}
+label{display:flex;flex-direction:column;font-size:14px;color:var(--mute);gap:3px}
+select,input[type=number]{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 9px;min-width:130px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:18px 0}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kpi span{display:block;color:var(--mute);font-size:13px}.kpi b{font:600 22px Poppins,Cairo,sans-serif}
+h2{font:600 20px Poppins,Cairo,sans-serif;margin:30px 0 10px}
+.top{display:grid;gap:10px}
+.pin{background:var(--card);border:1px solid var(--line);border-inline-start:6px solid var(--teal);border-radius:12px;padding:12px 14px}
+.pin h3{margin:0 0 2px;font-size:16px;word-break:break-word}
+.pin small{color:var(--mute)}
+.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+table{border-collapse:collapse;width:100%;min-width:760px;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
+th{cursor:pointer;white-space:nowrap;background:var(--bg)}
+.tag{display:inline-block;padding:1px 9px;border-radius:99px;font-size:12px;font-weight:600;background:var(--line)}
+.tag.strong{background:var(--teal);color:#fff}.tag.saved,.tag.seen,.tag.low{background:var(--warn)}
+.note{color:var(--mute);font-size:14px;margin-top:14px}
+.err{background:var(--warn);border-radius:10px;padding:10px 14px;margin:12px 0}
+.hide{display:none}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><h1 id="t_title"></h1><p class="sub" id="t_sub"></p></div>
+<div class="row" style="margin:0"><button class="btn alt" id="lang"></button></div>
+</header>
+<div class="drop" id="drop" tabindex="0" role="button"><b id="t_drop"></b><span id="t_hint" class="note"></span><input type="file" id="file" accept=".xlsx,.xls,.csv" class="hide"></div>
+<div id="err" class="err hide" role="alert"></div>
+<section id="app" class="hide">
+<details open><summary id="t_map" style="cursor:pointer;font-weight:600"></summary>
+<div class="row" id="maps"></div></details>
+<div class="row"><label><span id="t_min"></span><input type="number" id="min" value="50" min="0"></label><button class="btn" id="go"></button><button class="btn alt" id="csv"></button></div>
+<div class="kpis" id="kpis"></div>
+<h2 id="t_best"></h2><div class="top" id="top"></div>
+<h2 id="t_all"></h2><div class="row"><label><span id="t_filter"></span><select id="flt"></select></label></div>
+<div class="wrap"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+<p class="note" id="t_note"></p>
+</section>
+</main>
+<script>
+const L={
+en:{dir:'ltr',title:'Pin Analyzer',sub:'Import your Pinterest analytics export, find the Pins that work, and decide what to do next. Your file stays on your device.',drop:'Choose a .xlsx or .csv file, or drop it here',hint:'In Pinterest: Analytics, then Export. Any report that lists Pins with impressions works.',map:'Match your columns',min:'Ignore Pins under this many impressions',go:'Analyze',csv:'Download results',best:'Your strongest Pins',all:'All Pins',filter:'Show',allf:'All',nokey:'No Pin title, ID or link column found. Pick one in the column list.',noimp:'Pick the impressions column first.',few:'Not enough Pins above the minimum to compare. Lower the minimum or import a longer period.',cols:['Pin','Impressions','Saves','Outbound clicks','Saves per 100 views','Clicks per 1,000 views','Status','Next step'],kp:['Pins','Impressions','Saves','Outbound clicks','Save rate','Click rate'],lang:'العربية',
+st:{strong:'Strong',saved:'Saved, not clicked',seen:'Seen, not saved',low:'Low reach',watch:'Watch',early:'Too early'},
+ac:{strong:'Make 2–3 new Pins with the same promise and a different design. Keep what worked in the headline. Pin the best one to your most relevant Board. (Chapters 6 and 8)',saved:'People like it but do not act. Rewrite the headline as a benefit with a next step, or show a real inside page. Change only that. (Chapter 6)',seen:'It is shown but not saved. Make the text larger, cut words, keep one clear promise. Check it at thumbnail size. (Chapter 4)',low:'Few people see it. Rewrite the title and description around one phrase a parent really searches. (Chapter 3)',watch:'No clear problem. Wait for your next weekly review before changing anything. (Chapter 10)',early:'Not enough views yet. Leave it alone.'},
+note:'Everything here compares your Pins with your own other Pins. No number counts as good for every book. Treat the result as a hypothesis, change one thing, and judge it at your weekly review.'},
+ar:{dir:'rtl',title:'محلل الدبابيس',sub:'استورد تقرير Pinterest، واعرف الدبابيس التي تنجح، وقرر خطوتك التالية. ملفك يبقى على جهازك.',drop:'اختر ملف .xlsx أو .csv أو أفلته هنا',hint:'في Pinterest: Analytics ثم Export. يصلح أي تقرير يعرض الدبابيس مع الظهور (Impressions).',map:'طابق الأعمدة',min:'تجاهل الدبابيس التي ظهورها أقل من',go:'حلّل',csv:'نزّل النتائج',best:'أقوى دبابيسك',all:'كل الدبابيس',filter:'اعرض',allf:'الكل',nokey:'لم أجد عمود عنوان أو رقم أو رابط للدبوس. اختر واحداً من قائمة الأعمدة.',noimp:'اختر عمود الظهور (Impressions) أولاً.',few:'عدد الدبابيس فوق الحد الأدنى قليل للمقارنة. قلّل الحد الأدنى أو استورد فترة أطول.',cols:['الدبوس','الظهور','الحفظ','النقرات الخارجية','الحفظ لكل 100 ظهور','النقرات لكل 1000 ظهور','الحالة','الخطوة التالية'],kp:['الدبابيس','الظهور','الحفظ','النقرات الخارجية','معدل الحفظ','معدل النقر'],lang:'English',
+st:{strong:'قوي',saved:'محفوظ بلا نقر',seen:'مشاهد بلا حفظ',low:'ظهور ضعيف',watch:'راقب',early:'مبكر'},
+ac:{strong:'اصنع 2 إلى 3 دبابيس جديدة بنفس الوعد وتصميم مختلف. أبقِ ما نجح في العنوان. ثبّت الأفضل في اللوحة الأنسب. (الفصلان 6 و8)',saved:'يعجب الناس لكنهم لا يتحركون. أعد كتابة العنوان كفائدة مع خطوة تالية، أو أظهر صفحة داخلية حقيقية. غيّر هذا فقط. (الفصل 6)',seen:'يُعرض لكن لا يُحفظ. كبّر النص وقلّل الكلمات واترك وعداً واحداً واضحاً. جرّبه بحجم مصغّر. (الفصل 4)',low:'قلة تراه. أعد كتابة العنوان والوصف حول عبارة يبحث عنها الأهل فعلاً. (الفصل 3)',watch:'لا مشكلة واضحة. انتظر المراجعة الأسبوعية القادمة قبل أي تغيير. (الفصل 10)',early:'لم يظهر بما يكفي بعد. اتركه.'},
+note:'كل المقارنات هنا بين دبابيسك أنت. لا يوجد رقم يُعد جيداً لكل كتاب. اعتبر النتيجة فرضية، وغيّر شيئاً واحداً، واحكم عليها في مراجعتك الأسبوعية.'}};
+let lg=/^ar/i.test(navigator.language)?'ar':'en',H=[],D=[],M={},R=[],sortK='score',sortD=-1;
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const num=v=>parseFloat(String(v).replace(/[^0-9.\-]/g,''))||0,fmt=n=>Math.round(n).toLocaleString(lg==='ar'?'en-US':'en-US');
+function ui(){const t=L[lg];document.documentElement.lang=lg;document.documentElement.dir=t.dir;
+['title','sub','drop','hint','map','min','go','csv','best','all','filter','note'].forEach(k=>$('t_'+k)&&($('t_'+k).textContent=t[k]));
+$('t_title').textContent=t.title;$('t_sub').textContent=t.sub;$('go').textContent=t.go;$('csv').textContent=t.csv;$('lang').textContent=t.lang;$('t_note').textContent=t.note;
+$('flt').innerHTML='<option value="">'+t.allf+'</option>'+Object.keys(t.st).map(k=>'<option value="'+k+'">'+t.st[k]+'</option>').join('');
+if(H.length){maps();}if(R.length)render();}
+const PAT={key:[/pin id/i,/pin.?(title|name)/i,/^title$/i,/title/i,/^pin$/i,/link|url|destination/i],imp:[/impression/i],sv:[/\bsaves?\b/i],out:[/outbound|link click|click.?through/i],pc:[/pin click/i]};
+function guess(){M={};for(const k in PAT){M[k]=-1;for(const re of PAT[k]){const i=H.findIndex(h=>re.test(h));if(i>-1){M[k]=i;break}}}}
+function maps(){const t=L[lg],nm=[['key',t.cols[0]],['imp',t.cols[1]],['sv',t.cols[2]],['out',t.cols[3]]];
+$('maps').innerHTML=nm.map(([k,n])=>'<label>'+n+'<select data-k="'+k+'"><option value="-1">–</option>'+H.map((h,i)=>'<option value="'+i+'"'+(M[k]==i?' selected':'')+'>'+esc(h||('#'+(i+1)))+'</option>').join('')+'</select></label>').join('');
+$('maps').querySelectorAll('select').forEach(s=>s.onchange=()=>{M[s.dataset.k]=+s.value})}
+function load(f){const r=new FileReader();r.onload=e=>{try{const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array',codepage:65001});
+const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});let hi=rows.findIndex(r=>r.some(c=>/impression/i.test(c)));if(hi<0)hi=0;
+H=rows[hi].map(String);D=rows.slice(hi+1).filter(r=>r.some(c=>c!==''));guess();$('err').classList.add('hide');$('app').classList.remove('hide');maps();run()}catch(x){fail('Could not read this file: '+x.message)}};r.readAsArrayBuffer(f)}
+function fail(m){$('err').textContent=m;$('err').classList.remove('hide')}
+const med=a=>{if(!a.length)return 0;const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
+function run(){const t=L[lg];$('err').classList.add('hide');if(M.imp<0)return fail(t.noimp);if(M.key<0)return fail(t.nokey);
+const g=new Map();for(const r of D){const k=String(r[M.key]).trim();if(!k)continue;const p=g.get(k)||{k,imp:0,sv:0,out:0};p.imp+=num(r[M.imp]);if(M.sv>-1)p.sv+=num(r[M.sv]);if(M.out>-1)p.out+=num(r[M.out]);g.set(k,p)}
+R=[...g.values()];R.forEach(p=>{p.sr=p.imp?p.sv/p.imp*100:0;p.cr=p.imp?p.out/p.imp*1000:0});
+const mn=+$('min').value||0,el=R.filter(p=>p.imp>=mn);if(el.length<3){R.forEach(p=>p.st='early');render();return fail(t.few)}
+const ms=med(el.map(p=>p.sr)),mc=med(el.map(p=>p.cr)),mi=med(el.map(p=>p.imp));
+const rank=(arr,v)=>arr.filter(x=>x<v).length/(arr.length-1);const A=el.map(p=>p.sr),B=el.map(p=>p.cr);
+R.forEach(p=>{if(p.imp<mn){p.st='early';p.score=-1;return}p.score=.6*rank(B,p.cr)+.4*rank(A,p.sr);
+p.st=(p.score>=.8&&p.out>0)?'strong':(p.sr>=ms&&p.cr<mc)?'saved':(p.imp>=mi&&p.sr<ms)?'seen':(p.imp<mi/2)?'low':'watch'});render()}
+function render(){const t=L[lg];const tot=R.reduce((a,p)=>(a.i+=p.imp,a.s+=p.sv,a.o+=p.out,a),{i:0,s:0,o:0});
+const v=[R.length,fmt(tot.i),fmt(tot.s),fmt(tot.o),(tot.i?tot.s/tot.i*100:0).toFixed(2)+' / 100',(tot.i?tot.o/tot.i*1000:0).toFixed(2)+' / 1,000'];
+$('kpis').innerHTML=t.kp.map((k,i)=>'<div class="kpi"><span>'+k+'</span><b>'+v[i]+'</b></div>').join('');
+$('top').innerHTML=R.filter(p=>p.st==='strong').sort((a,b)=>b.score-a.score).slice(0,5).map(p=>'<div class="pin"><h3>'+esc(p.k)+'</h3><small>'+fmt(p.imp)+' · '+fmt(p.sv)+' · '+fmt(p.out)+'</small><p style="margin:6px 0 0">'+t.ac.strong+'</p></div>').join('')||'<p class="note">–</p>';
+const keys=['k','imp','sv','out','sr','cr','st'];$('thead').innerHTML='<tr>'+t.cols.map((c,i)=>'<th data-k="'+(keys[i]||'')+'">'+c+(keys[i]===sortK?(sortD>0?' ▲':' ▼'):'')+'</th>').join('')+'</tr>';
+$('thead').querySelectorAll('th').forEach(h=>h.onclick=()=>{if(!h.dataset.k)return;sortD=sortK===h.dataset.k?-sortD:-1;sortK=h.dataset.k;render()});
+const f=$('flt').value;let rows=R.filter(p=>!f||p.st===f).sort((a,b)=>(a[sortK]>b[sortK]?1:-1)*sortD);
+$('tbody').innerHTML=rows.map(p=>'<tr><td style="max-width:260px;word-break:break-word">'+esc(p.k)+'</td><td>'+fmt(p.imp)+'</td><td>'+fmt(p.sv)+'</td><td>'+fmt(p.out)+'</td><td>'+p.sr.toFixed(2)+'</td><td>'+p.cr.toFixed(2)+'</td><td><span class="tag '+p.st+'">'+t.st[p.st]+'</span></td><td>'+t.ac[p.st]+'</td></tr>').join('')}
+$('drop').onclick=()=>$('file').click();$('drop').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click()}};
+$('file').onchange=e=>e.target.files[0]&&load(e.target.files[0]);
+['dragover','dragenter'].forEach(n=>$('drop').addEventListener(n,e=>{e.preventDefault();$('drop').classList.add('on')}));
+['dragleave','drop'].forEach(n=>$('drop').addEventListener(n,e=>{e.preventDefault();$('drop').classList.remove('on')}));
+$('drop').addEventListener('drop',e=>e.dataTransfer.files[0]&&load(e.dataTransfer.files[0]));
+$('go').onclick=run;$('flt').onchange=render;$('lang').onclick=()=>{lg=lg==='ar'?'en':'ar';ui()};
+$('csv').onclick=()=>{const t=L[lg],q=s=>'"'+String(s).replace(/"/g,'""')+'"';const out=[t.cols.map(q).join(',')].concat(R.map(p=>[p.k,p.imp,p.sv,p.out,p.sr.toFixed(2),p.cr.toFixed(2),t.st[p.st],t.ac[p.st]].map(q).join(',')));
+const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+out.join('\n')],{type:'text/csv;charset=utf-8'}));a.download='pin-analysis.csv';a.click()};
+ui();
+</script>
+</body>
+</html>
